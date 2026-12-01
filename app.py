@@ -34,7 +34,7 @@ def chat(message):
     try:
         # Отправляем запрос к GigaChat через Cloud.ru
         response = client.chat.completions.create(
-            model="GigaChat",# Название модели на Cloud.ru
+            model="ai-sage/GigaChat3-10B-A1.8B",# Название модели на Cloud.ru
             messages=[
                 {"role": "user", "content": message.text}
             ]
