@@ -1,54 +1,56 @@
 import os
-import threading
-from flask import Flask
 import telebot
-from openai import OpenAI
+from flask import Flask, request, abort
+from gigachat import GigaChat
 
-# ====== ВСТАВЬ СВОИ КЛЮЧИ СЮДА ======
-TELEGRAM_TOKEN = "9154249761:AAFHJjScUHtIC7Qynl7LPgqhAhmUuCdFe8g"
-# Ниже твой ключ из Cloud.ru
-CLOUD_API_KEY = "ZWZlZmQ2MzctNGE2OC00YTUyLTk1MjctYzE4Y2JkNDFiMzA2.9146bcfe3c05ab5c12a49a60c8e52c32"
-# ====================================
+# ====== ТВОИ КЛЮЧИ ======
+TELEGRAM_TOKEN = "9154249761:AAFHJ5cUHtIC7Qyn17LPgqhAHmUuCdFe8g"
+GIGACHAT_KEY = "ZWZlZmQ2MzctNGE2OC00YTUyLTk1MjctYzE4Y2JkNDFiMzA2.9146bcfe3c05ab5c12a49a60c8e52c32"
+# ========================
 
 bot = telebot.TeleBot(TELEGRAM_TOKEN)
-
-# Подключаемся к Cloud.ru через библиотеку OpenAI
-client = OpenAI(
-    api_key=CLOUD_API_KEY,
-    base_url="https://foundation-models.api.cloud.ru/v1" # Адрес серверов Cloud.ru
-)
-
+giga = GigaChat(credentials=GIGACHAT_KEY, verify_ssl_certs=False)
 app = Flask(__name__)
 
 @app.route('/')
 def home():
-    return "Бот работает, наверное!"
+    return "Bot is working!"
+
+# Сюда Telegram будет присылать сообщения
+@app.route('/webhook', methods=['POST'])
+def webhook():
+    if request.headers.get('content-type') == 'application/json':
+        json_string = request.get_data().decode('utf-8')
+        update = telebot.types.Update.de_json(json_string)
+        bot.process_new_updates([update])
+        return ''
+    else:
+        abort(403)
 
 @bot.message_handler(commands=['start'])
 def start(message):
-    bot.reply_to(message, "Привет, спроси меня о чём-нибудь.")
+    bot.reply_to(message, "Привет! Я на связи. Задавай свой вопрос.")
 
 @bot.message_handler(func=lambda message: True)
 def chat(message):
+    # Вот тут заменили текст
     bot.reply_to(message, "В раздумьях..")
+    
     try:
-        # Отправляем запрос к GigaChat через Cloud.ru
-        response = client.chat.completions.create(
-            model="ai-sage/GigaChat3-10B-A1.8B",# Название модели на Cloud.ru
-            messages=[
-                {"role": "user", "content": message.text}
-            ]
-        )
+        response = giga.chat(message.text)
         answer = response.choices[0].message.content
         bot.reply_to(message, answer)
     except Exception as e:
-        print(f"Ошибка: {e}") # Это поможет нам увидеть ошибку в логах Render
-        bot.reply_to(message, "Ошибка, я хз, что ты от меня хочешь,попробуй ещё раз.")
-
-def run_bot():
-    bot.infinity_polling()
+        print(f"Ошибка: {e}")
+        # И тут немного поменяли текст ошибки
+        bot.reply_to(message, "Что-то пошло не так. Попробуй переформулировать вопрос.")
 
 if __name__ == "__main__":
-    threading.Thread(target=run_bot, daemon=True).start()
+    # При запуске на Render автоматически ставим вебхук
+    render_url = os.environ.get("RENDER_EXTERNAL_URL")
+    if render_url:
+        bot.remove_webhook()
+        bot.set_webhook(url=f"{render_url}/webhook")
+    
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port)
