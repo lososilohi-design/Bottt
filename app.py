@@ -30,7 +30,7 @@ def start(message):
 
 @bot.message_handler(func=lambda message: True)
 def chat(message):
-    bot.reply_to(message, "В раздумьях...")
+    bot.reply_to(message, "В раздумьях..")
     try:
         # Отправляем запрос к GigaChat через Cloud.ru
         response = client.chat.completions.create(
